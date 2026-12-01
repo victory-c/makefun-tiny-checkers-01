@@ -4,14 +4,19 @@ S=[r*16+c for r in range(8) for c in range(8) if (r+c)%2==0]
 N={s:chr(97+s%16)+str(s//16+1) for s in S}
 D={1:(15,17),2:(15,17,-15,-17),3:(-15,-17),4:(15,17,-15,-17)}
 V=[0,100,175,100,175]
+T={(s,p):[s+d for d in D[p] if not (s+d)&136] for s in S for p in D}
+J={(s,p):[(s+d,s+2*d) for d in D[p] if not (s+2*d)&136] for s in S for p in D}
+E={}
+for p in D:
+ for s in S:
+  r=s//16;c=s%16;a=7-r if p>2 else r
+  E[p,s]=V[p]+(a*3+(7 if a==0 else 0)+(3 if c in (0,7) else 0) if p%2 else 12-abs(2*c-7)-abs(2*r-7))
 class Stop(Exception):pass
 def moves(b,t):
  cap=[];quiet=[]
  def jump(a,s,p,path):
   found=False
-  for d in D[p]:
-   m=s+d;e=m+d
-   if e&136 or m&136:continue
+  for m,e in J[s,p]:
    q=a[m]
    if q and (q>2)!=(p>2) and not a[e]:
     z=a.copy();z[s]=z[m]=0;z[e]=p
@@ -27,9 +32,8 @@ def moves(b,t):
  for s in S:
   p=b[s]
   if not p or (p>2)!=t:continue
-  for d in D[p]:
-   e=s+d
-   if not e&136 and not b[e]:
+  for e in T[s,p]:
+   if not b[e]:
     z=b.copy();z[s]=0;z[e]=p+1 if p%2 and e//16==(7 if p==1 else 0) else p
     quiet.append(((s,e),z,False))
  return quiet
@@ -38,10 +42,8 @@ def evaluate(b,t):
  for s in S:
   p=b[s]
   if not p:continue
-  side=p>2;r=s//16;c=s%16;a=7-r if side else r
-  v=V[p]+(a*3+(7 if a==0 else 0) if p%2 else 12-2*abs(c-3.5)-2*abs(r-3.5))
-  if p%2 and c in (0,7):v+=3
-  material[side]+=V[p];total+=v*(-1 if side else 1)
+  side=p>2
+  material[side]+=V[p];total+=E[p,s]*(-1 if side else 1)
  total+=(material[0]-material[1])*80/(sum(material)+1)
  return int(total)*(-1 if t else 1)
 def search(b,t,d,alpha,beta,q,ply):
@@ -73,7 +75,7 @@ def choose(g):
  for s,p in zip(S,text):b[s]='.bBwW'.index(p)
  t=side=='w';ms=moves(b,t);legal=g['legal_moves'];answer=legal[0]
  if len(legal)==1:return answer
- nodes=0;limit=12000;table={};history={}
+ nodes=0;limit=max(1000,18000*1024//(32+max(0,(g.get('plies',3)-3)//2))**2);table={};history={}
  for depth in range(1,30):
   try:
    search(b,t,depth,-30000,30000,int(q),0)
